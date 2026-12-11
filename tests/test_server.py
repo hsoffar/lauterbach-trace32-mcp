@@ -401,6 +401,14 @@ EXPECTED_TOOLS = {
     # Documentation, PER files
     "list_trace32_docs", "search_trace32_docs",
     "list_per_files", "load_per_file", "per_read_register",
+    # Embedded-debugging tools (embedded.py)
+    "read_window", "load_program",
+    "flash_info", "flash_program", "flash_erase",
+    "trace_control", "trace_list", "trace_analyze",
+    "list_rtos_awareness", "load_rtos_awareness", "list_tasks",
+    "analyze_fault", "list_cores", "select_core",
+    "set_advanced_breakpoint", "set_watchpoint", "inspect_variable",
+    "coverage", "profile", "read_output",
 }
 
 
