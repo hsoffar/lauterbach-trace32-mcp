@@ -12,7 +12,7 @@ PRACTICE scripts, and more.
 
 ## Features
 
-**51 tools across 12 categories:**
+**71 tools across 13 categories:**
 
 | Category | Tools |
 |---|---|
@@ -28,6 +28,7 @@ PRACTICE scripts, and more.
 | Composite / high-level | `get_context`, `get_source_location`, `evaluate_expression`, `get_system_info`, `read_string`, `dump_memory_formatted`, `write_memory`, `backtrace`, `disassemble`, `set_breakpoint_at_symbol`, `run_until`, `snapshot`, `list_functions`, `list_global_variables`, `search_memory` |
 | Documentation | `list_trace32_docs`, `search_trace32_docs` |
 | Peripheral (PER) | `list_per_files`, `load_per_file`, `per_read_register` |
+| Embedded debugging | `load_program`, `flash_info`, `flash_program`, `flash_erase`, `trace_control`, `trace_list`, `trace_analyze`, `list_rtos_awareness`, `load_rtos_awareness`, `list_tasks`, `analyze_fault`, `list_cores`, `select_core`, `set_advanced_breakpoint`, `set_watchpoint`, `inspect_variable`, `coverage`, `profile`, `read_output`, `read_window` |
 
 **MCP Resources:**
 - `trace32://docs/<filename>` — TRACE32 PDF documentation with text extraction
@@ -493,6 +494,60 @@ Read and decode a peripheral register value. Requires a PER file to be loaded fi
 |---|---|---|---|
 | `address` | string | — | Register address |
 | `access_width` | string | `long` | `byte`, `word`, or `long` |
+
+### Embedded Debugging Tools
+
+Higher-level workflows for firmware bring-up and crash analysis. Many
+TRACE32 features (trace, task lists, coverage, profiling, flash state) exist
+only as *windows*; these tools read window text over the Remote API
+(`T32_GetWindowContent`), so **no shared filesystem with the TRACE32 host is
+needed**. Window output is trimmed to `max_lines` to save tokens.
+
+| Tool | What it does | TRACE32 commands |
+|---|---|---|
+| `read_window` | Capture any window as text (escape hatch) | any `*.view` / `*.List` |
+| `load_program` | Load image; `mode=symbols` (`/NoCODE`) or `mode=verify` (`/ComPare`) | `Data.LOAD.*` |
+| `flash_info` | Declared flash sectors and state | `FLASH.List` |
+| `flash_program` ⚠️ | Program changed sectors, then verify | `FLASH.ReProgram ALL [/Erase]` → `Data.LOAD.*` → `FLASH.ReProgram OFF` |
+| `flash_erase` ⚠️ | Erase all or a range | `FLASH.Erase` |
+| `trace_control` | Select method, init/arm/off, status | `Trace.METHOD`, `Trace.Init/Arm/OFF` |
+| `trace_list` | Most recent N trace records | `Trace.List` |
+| `trace_analyze` | Function runtime stats, call tree, nesting | `Trace.STATistic.Func/TREE`, `Trace.ListNesting` |
+| `list_rtos_awareness` | Find shipped OS-awareness configs (offline) | scans `demo/<arch>/kernel/<rtos>/*.t32` |
+| `load_rtos_awareness` | Enable RTOS awareness by name/arch or path | `TASK.CONFIG` |
+| `list_tasks` | Task/thread list (+ optional stack usage) | `TASK.List.tasks` / `TASK.TaskList` / `TASK.THRead` / `TASK.DTask`, `TASK.STacK.view` |
+| `analyze_fault` | Cortex-M: CFSR/HFSR/MMFAR/BFAR decode + stacked frame via EXC_RETURN. AArch64: ESR/FAR/ELR decode | SCB memory reads, `Register()` |
+| `list_cores` / `select_core` | Per-core PC/function, switch core view | `CORE.NUMBER()`, `CORE.select` |
+| `set_advanced_breakpoint` | Conditions (PRACTICE or C), pass count, command + resume (logging), task filter | `Break.Set … /CONDition /VarCONDition /COUNT /CMD /RESUME /TASK` |
+| `set_watchpoint` | Data breakpoint on variable or address range, optional value match | `Var.Break.Set`, `Break.Set /Read/Write /Onchip` |
+| `inspect_variable` | Type, size, address, value; struct/array members parsed to `depth` | `Var.TYPEOF/SIZEOF/ADDRESS/STRing` |
+| `coverage` | Merge trace into coverage, list per function/module | `COVerage.*` |
+| `profile` | PC-sampling profile for N seconds | `PERF.*` |
+| `read_output` | Semihosting terminal or message AREA | `TERM.view`, `AREA.view` |
+
+⚠️ = annotated `destructiveHint` so MCP clients can ask before running.
+
+> **Status:** these tools are unit-tested against a mocked pyrcl. Command
+> syntax follows the TRACE32 reference manuals, but some window names are
+> RTOS-, architecture- or license-specific (trace, PERF, task windows). When
+> a dedicated tool does not fit your setup, `read_window` and `run_command`
+> give direct access.
+
+#### Typical workflows
+
+```
+# Bring-up
+flash_info → flash_program(file="app.elf") → go
+
+# Crash triage (halted in HardFault_Handler)
+analyze_fault → backtrace → inspect_variable("*ctx")
+
+# RTOS
+load_program(file="app.elf", mode="symbols") → load_rtos_awareness(rtos="freertos", arch="arm") → list_tasks(include_stack=true)
+
+# Trace + coverage
+trace_control(action="arm", method="Onchip") → go → break_ → trace_list(records=200) → coverage(action="add")
+```
 
 ---
 
