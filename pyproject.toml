@@ -20,7 +20,7 @@ classifiers = [
 ]
 dependencies = [
     "click>=8.1.7",
-    "mcp>=1.0.0",
+    "mcp>=1.10,<2",
     "lauterbach-trace32-rcl>=1.1.0",
 ]
 

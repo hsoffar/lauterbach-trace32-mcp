@@ -26,6 +26,10 @@ from lauterbach.trace32.rcl import (
 from mcp.server import Server
 from mcp.server.stdio import stdio_server
 
+from . import embedded
+from ._common import get_brief_context as _get_brief_context
+from ._common import resolve_symbol_at as _resolve_symbol_at
+
 logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
@@ -105,7 +109,7 @@ degrades gracefully (partial data on sub-failure).
 Register(PC); STATE.RUN(); sYmbol.FUNCTION(addr); sYmbol.SOURCEFILE(addr);
 sYmbol.SOURCELINE(addr); Var.VALUE(expr); Data.STRing(D:addr); CPU();
 CPUFAMILY(); SYSTEM.BIGENDIAN().
-"""
+""" + embedded.EMBEDDED_INSTRUCTIONS
 
 
 def _build_instructions() -> str:
@@ -122,36 +126,6 @@ server = Server("lauterbachdebugger-mcp", instructions=INSTRUCTIONS)
 # ---------------------------------------------------------------------------
 # Shared helper functions
 # ---------------------------------------------------------------------------
-def _resolve_symbol_at(dbg: t32.Debugger, addr: str) -> dict[str, Any]:
-    """Resolve function/source info at an address. Graceful on failure."""
-    info: dict[str, Any] = {}
-    for key, expr in (
-        ("function", "sYmbol.FUNCTION(D:{addr})"),
-        ("source_file", "sYmbol.SOURCEFILE(D:{addr})"),
-        ("source_line", "sYmbol.SOURCELINE(D:{addr})"),
-    ):
-        try:
-            info[key] = dbg.fnc(expr.format(addr=addr))
-        except Exception:
-            info[key] = None
-    return info
-
-
-def _get_brief_context(dbg: t32.Debugger) -> dict[str, Any]:
-    """Read PC and resolve symbol info. Returns partial data on failure."""
-    ctx: dict[str, Any] = {}
-    try:
-        pc_val = dbg.fnc("Register(PC)")
-        ctx["pc"] = hex(int(str(pc_val), 0))
-    except Exception:
-        ctx["pc"] = None
-    if ctx["pc"] is not None:
-        ctx.update(_resolve_symbol_at(dbg, ctx["pc"]))
-    else:
-        ctx.update(function=None, source_file=None, source_line=None)
-    return ctx
-
-
 def _format_hex_dump(data: bytes, base_addr: int) -> str:
     """Format bytes as a traditional hex+ASCII dump, 16 bytes per line."""
     lines = []
@@ -1101,6 +1075,7 @@ async def list_tools() -> list[types.Tool]:
                 "required": ["address"],
             },
         ),
+        *embedded.tools(),
     ]
 
 
@@ -1423,6 +1398,11 @@ async def call_tool(name: str, arguments: dict[str, Any]) -> list[types.TextCont
     global _dbg
 
     try:
+        # ── Embedded-debugging tools (see embedded.py) ────────────────────
+        if name in embedded.REGISTRY:
+            return _ok(await embedded.dispatch(
+                name, arguments, _require_connection, _config))
+
         # ── Connection ────────────────────────────────────────────────────
         if name == "connect":
             # Cancel pending auto-connect if still running
